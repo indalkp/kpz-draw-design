@@ -9,6 +9,22 @@ const DEFAULT_LAYERS = [
 ];
 const DEFAULT_FRAMES = Array.from({ length: 8 }).map((_, i) => ({ id:i }));
 
+const TOOL_LABELS = {
+  brush:'Brush', pencil:'Pencil', ink:'Ink pen', eraser:'Eraser',
+  fill:'Fill', picker:'Picker', lasso:'Lasso',
+  text:'Text', shape:'Shape', hand:'Pan',
+  frame:'Panel frame', speech:'Speech bubble', tone:'Screen tone',
+  symmetry:'Symmetry', perspective:'Perspective', ruler:'Ruler',
+  guides:'Guides', snap:'Snap',
+};
+const TOOL_CURSORS = {
+  brush:'crosshair', pencil:'crosshair', ink:'crosshair',
+  eraser:'cell', fill:'cell',
+  picker:'crosshair', lasso:'crosshair',
+  text:'text', shape:'crosshair',
+  hand:'grab',
+};
+
 // ---------- V3a (FINAL desktop) ----------
 const V3RefsFirst = () => {
   // ALL the state — whole prototype is interactive
@@ -23,15 +39,40 @@ const V3RefsFirst = () => {
   const [layers, setLayers]         = React.useState(DEFAULT_LAYERS);
   const [activeLayer, setActiveLayer] = React.useState('sketch');
 
+  const [frames, setFrames]         = React.useState(DEFAULT_FRAMES);
   const [frame, setFrame]           = React.useState(2);
   const [playing, setPlaying]       = React.useState(false);
   const [onionMode, setOnionMode]   = React.useState('both');
   const [fps, setFps]               = React.useState(12);
   const [loop, setLoop]             = React.useState(true);
 
+  const addFrame = () => { setFrames(F => [...F, { id: Date.now() }]); setFrame(f => frames.length); };
+  const dupFrame = () => { setFrames(F => { const c = [...F]; c.splice(frame+1, 0, { id: Date.now() }); return c; }); setFrame(f => f+1); };
+  const delFrame = () => { setFrames(F => F.length > 1 ? F.filter((_, i) => i !== frame) : F); setFrame(f => Math.max(0, f-1)); };
+
   const [saveState, setSaveState]   = React.useState('saved');
   const [libraryOpen, setLibraryOpen] = React.useState(false);
+  const [embedded, setEmbedded]     = React.useState(false);
+  const [confirmLeave, setConfirmLeave] = React.useState(false);
   const cycleSave = () => setSaveState(s => s === 'saved' ? 'saving' : s === 'saving' ? 'offline' : 'saved');
+
+  // Mark dirty on any edit — flips to 'saving' briefly, then back to 'saved'.
+  // Embedded mode pauses cloud-save (offline-only) so it stays 'offline' instead.
+  const saveTimer = React.useRef(null);
+  const markDirty = React.useCallback(() => {
+    if (embedded) { setSaveState('offline'); return; }
+    setSaveState('saving');
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => setSaveState('saved'), 700);
+  }, [embedded]);
+  React.useEffect(() => () => { if (saveTimer.current) clearTimeout(saveTimer.current); }, []);
+
+  const addFrameDirty = () => { addFrame(); markDirty(); };
+  const dupFrameDirty = () => { dupFrame(); markDirty(); };
+  const delFrameDirty = () => { delFrame(); markDirty(); };
+  const setActiveToolDirty = (t) => { setActiveTool(t); markDirty(); };
+  const setBrushColorDirty = (c) => { setBrushColor(c); markDirty(); };
+  const setBrushSizeDirty  = (s) => { setBrushSize(s); markDirty(); };
 
   const onionOn = onionMode !== 'off';
   const showPast = onionMode === 'past' || onionMode === 'both';
@@ -42,11 +83,11 @@ const V3RefsFirst = () => {
     if (!playing) return;
     const t = setInterval(() => setFrame(f => {
       const next = f + 1;
-      if (next >= DEFAULT_FRAMES.length) { if (loop) return 0; setPlaying(false); return f; }
+      if (next >= frames.length) { if (loop) return 0; setPlaying(false); return f; }
       return next;
     }), 1000 / fps);
     return () => clearInterval(t);
-  }, [playing, fps, loop]);
+  }, [playing, fps, loop, frames.length]);
 
   // Brush popover anchor
   const brushChipRef = React.useRef(null);
@@ -61,6 +102,7 @@ const V3RefsFirst = () => {
         saveState={saveState} onCycleSave={cycleSave}
         view={view} onView={setView}
         onOpenLibrary={() => setLibraryOpen(true)}
+        embedded={embedded}
       />
 
       <div className="row grow" style={{ minHeight:0 }}>
@@ -68,7 +110,7 @@ const V3RefsFirst = () => {
         {mode !== 'script' && <RefsSidebar/>}
 
         {/* TOOL RAIL */}
-        <ToolRail extrasOpen={extrasOpen} setExtrasOpen={setExtrasOpen} activeTool={activeTool} onTool={setActiveTool}/>
+        <ToolRail extrasOpen={extrasOpen} setExtrasOpen={setExtrasOpen} activeTool={activeTool} onTool={setActiveToolDirty}/>
 
         {/* CENTER — canvas (when in canvas/both mode) */}
         {mode !== 'script' && view === 'board' && (
@@ -83,22 +125,23 @@ const V3RefsFirst = () => {
                   className="skbtn tiny"
                   onClick={() => setBrushOpen(o => !o)}
                   style={{ cursor:'pointer', background: brushOpen ? 'var(--accent-soft)' : undefined, position:'relative' }}
+                  title={`Active tool: ${TOOL_LABELS[activeTool] || activeTool}`}
                 >
                   <span style={{ display:'inline-block', width:12, height:12, borderRadius:'50%', background: brushColor, border:'1px solid var(--ink)', marginRight:4, verticalAlign:'middle' }}/>
-                  {brushSize}px · 100% · Pencil ⚙
+                  {brushSize}px · 100% · {TOOL_LABELS[activeTool] || 'Brush'} ⚙
                 </span>
               </div>
               <div className="row gap-4 center">
                 {['#1a1a1a','#ff7a45','#e55353','#f5a623','#7ed321','#4a90e2'].map(c => (
-                  <span key={c} onClick={() => setBrushColor(c)} style={{ cursor:'pointer', outline: brushColor===c ? '2px solid var(--accent)' : 'none', outlineOffset:1, borderRadius:'50%' }}><Sw c={c}/></span>
+                  <span key={c} onClick={() => setBrushColorDirty(c)} style={{ cursor:'pointer', outline: brushColor===c ? '2px solid var(--accent)' : 'none', outlineOffset:1, borderRadius:'50%' }}><Sw c={c}/></span>
                 ))}
                 <Btn tiny>＋</Btn>
               </div>
             </div>
 
             {/* Canvas with onion-skin ghost frames overlay */}
-            <div style={{ position:'relative', flex:1, minHeight:0 }}>
-              <CanvasMock label={`Frame ${frame+1} — ${mode === 'canvas' ? 'canvas only' : 'Mira at the door'}`} hideHint={false}>
+            <div style={{ position:'relative', flex:1, minHeight:0, cursor: TOOL_CURSORS[activeTool] || 'crosshair' }}>
+              <CanvasMock label={`Frame ${frame+1} · ${TOOL_LABELS[activeTool] || 'Brush'} — ${mode === 'canvas' ? 'canvas only' : 'Mira at the door'}`} hideHint={false}>
                 {/* Onion skin ghosts */}
                 {showPast && frame > 0 && (
                   <div style={{ position:'absolute', inset:8, opacity:0.18, pointerEvents:'none' }}>
@@ -109,7 +152,7 @@ const V3RefsFirst = () => {
                     </svg>
                   </div>
                 )}
-                {showNext && frame < DEFAULT_FRAMES.length-1 && (
+                {showNext && frame < frames.length-1 && (
                   <div style={{ position:'absolute', inset:8, opacity:0.18, pointerEvents:'none' }}>
                     <svg viewBox="0 0 200 120" style={{ width:'100%', height:'100%' }}>
                       <g fill="none" stroke="#3a8" strokeWidth="1.5" strokeLinecap="round">
@@ -122,30 +165,30 @@ const V3RefsFirst = () => {
             </div>
 
             {/* Frame timeline */}
-            <VoiceOverRow frame={frame} totalFrames={DEFAULT_FRAMES.length} fps={fps}/>
+            <VoiceOverRow frame={frame} totalFrames={frames.length} fps={fps} micBlocked={embedded}/>
 
             <AnimaticBar
               playing={playing} setPlaying={setPlaying}
               fps={fps} setFps={setFps}
               onionMode={onionMode} setOnionMode={setOnionMode}
               loop={loop} setLoop={setLoop}
-              frame={frame} totalFrames={DEFAULT_FRAMES.length}
+              frame={frame} totalFrames={frames.length}
             />
 
-            <FrameTimeline frames={DEFAULT_FRAMES} frame={frame} setFrame={setFrame} onionOn={onionOn} fps={fps} setFps={setFps}/>
+            <FrameTimeline frames={frames} frame={frame} setFrame={setFrame} onionOn={onionOn} fps={fps} setFps={setFps} onAddFrame={addFrameDirty}/>
 
             <BrushPopover
               open={brushOpen}
               onClose={() => setBrushOpen(false)}
               anchorRef={brushChipRef}
-              color={brushColor} setColor={setBrushColor}
-              size={brushSize}  setSize={setBrushSize}
+              color={brushColor} setColor={setBrushColorDirty}
+              size={brushSize}  setSize={setBrushSizeDirty}
             />
           </div>
         )}
 
         {mode !== 'script' && view === 'strip' && (
-          <StripView frame={frame} setFrame={setFrame} totalFrames={DEFAULT_FRAMES.length}/>
+          <StripView frame={frame} setFrame={setFrame} totalFrames={frames.length}/>
         )}
 
         {/* SCRIPT-ONLY mode — center pane is the script (shared component) */}
@@ -153,7 +196,7 @@ const V3RefsFirst = () => {
 
         {/* ANIMATION COLUMN — between canvas and right panel (only in canvas/both) */}
         {mode !== 'script' && view === 'board' && (
-          <AnimColumn onionOn={onionOn} setOnionOn={() => setOnionMode(m => m === 'off' ? 'both' : 'off')} playing={playing} setPlaying={setPlaying} frame={frame} setFrame={setFrame} totalFrames={DEFAULT_FRAMES.length}/>
+          <AnimColumn onionOn={onionOn} setOnionOn={() => setOnionMode(m => m === 'off' ? 'both' : 'off')} playing={playing} setPlaying={setPlaying} frame={frame} setFrame={setFrame} totalFrames={frames.length} onAddFrame={addFrameDirty} onDupFrame={dupFrameDirty} onDelFrame={delFrameDirty}/>
         )}
 
         {/* RIGHT — layers + script preview */}
@@ -174,6 +217,27 @@ const V3RefsFirst = () => {
       <Pin x={210} y={56} w={170} rot={1.5}>Save indicator — click to cycle (demo).</Pin>
 
       <RefLibrary open={libraryOpen} onClose={() => setLibraryOpen(false)}/>
+
+      {/* Demo toggle to flip iframe-embed state — bottom-right corner */}
+      <span
+        onClick={() => setEmbedded(e => !e)}
+        title="Toggle iframe-embed simulation (demo)"
+        className="skbtn tiny"
+        style={{
+          position:'absolute', right:10, bottom:10, zIndex:7, cursor:'pointer',
+          background: embedded ? 'var(--accent)' : undefined, color: embedded ? '#fff' : undefined,
+        }}
+      >⌘ embed: {embedded ? 'on' : 'off'}</span>
+
+      {/* Demo button to fire the dirty-leave confirm modal */}
+      <span
+        onClick={() => setConfirmLeave(true)}
+        title="Preview the unsaved-changes modal"
+        className="skbtn tiny"
+        style={{ position:'absolute', right:120, bottom:10, zIndex:7, cursor:'pointer' }}
+      >⚠ leave demo</span>
+
+      <DirtyLeaveModal open={confirmLeave} onClose={() => setConfirmLeave(false)} onSave={() => { setSaveState('saving'); setConfirmLeave(false); setTimeout(() => setSaveState('saved'), 600); }}/>
     </div>
   );
 };

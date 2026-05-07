@@ -111,10 +111,11 @@ const StripView = ({ frame, setFrame, totalFrames }) => {
 // ============================================================================
 // VOICE-OVER row — sits below the canvas in normal (non-strip) mode
 // ============================================================================
-const VoiceOverRow = ({ frame, totalFrames, fps }) => {
+const VoiceOverRow = ({ frame, totalFrames, fps, micBlocked = false }) => {
   // Mock state for the "currently selected" panel
   const HAS_AUDIO = frame % 2 === 0; // demo: even frames have audio
   const [recording, setRecording] = React.useState(false);
+  const [tipOpen, setTipOpen]   = React.useState(false);
   const duration = HAS_AUDIO ? (1.4 + frame * 0.3).toFixed(1) : '—';
   return (
     <div className="row center gap-8" style={{ background:'var(--paper-2)', border:'1.5px solid var(--ink)', borderRadius:7, padding:'5px 10px', flexWrap:'wrap' }}>
@@ -129,23 +130,34 @@ const VoiceOverRow = ({ frame, totalFrames, fps }) => {
 
       {/* Voice-over controls */}
       <span className="label-cap">v/o</span>
-      <span
-        onClick={() => setRecording(r => !r)}
-        className="row center gap-4 skbtn tiny"
-        style={{
-          cursor:'pointer',
-          background: recording ? '#d75555' : undefined,
-          color: recording ? '#fff' : undefined,
-          borderColor: recording ? '#1f1d1b' : undefined,
-        }}
-        title={recording ? 'Stop recording' : 'Start recording'}
-      >
-        <span style={{
-          width:8, height:8, borderRadius:'50%', background: recording ? '#fff' : '#d75555',
-          animation: recording ? 'recPulse 1s infinite' : undefined,
-          display:'inline-block',
-        }}/>
-        <span>{recording ? 'recording…' : 'record'}</span>
+      <span style={{ position:'relative' }}>
+        <span
+          onClick={() => micBlocked ? setTipOpen(t => !t) : setRecording(r => !r)}
+          onMouseEnter={() => micBlocked && setTipOpen(true)}
+          onMouseLeave={() => micBlocked && setTipOpen(false)}
+          className="row center gap-4 skbtn tiny"
+          style={{
+            cursor: micBlocked ? 'help' : 'pointer',
+            background: recording ? '#d75555' : (micBlocked ? '#e8e6e0' : undefined),
+            color: recording ? '#fff' : (micBlocked ? 'var(--ink-mute)' : undefined),
+            borderColor: recording ? '#1f1d1b' : undefined,
+            opacity: micBlocked ? 0.7 : 1,
+          }}
+          title={micBlocked ? 'Mic blocked — embedded in iframe' : recording ? 'Stop recording' : 'Start recording'}
+        >
+          <span style={{
+            width:8, height:8, borderRadius:'50%', background: recording ? '#fff' : (micBlocked ? 'var(--ink-mute)' : '#d75555'),
+            animation: recording && !micBlocked ? 'recPulse 1s infinite' : undefined,
+            display:'inline-block',
+          }}/>
+          <span>{micBlocked ? '🚫 mic' : recording ? 'recording…' : 'record'}</span>
+        </span>
+        {micBlocked && tipOpen && (
+          <div className="sk" style={{ position:'absolute', bottom:'calc(100% + 6px)', left:0, width:220, background:'var(--note)', padding:'6px 8px', fontFamily:'Kalam', fontSize:11, lineHeight:1.3, color:'var(--ink)', boxShadow:'1px 2px 0 rgba(0,0,0,0.15)', zIndex:30 }}>
+            <b>Mic unavailable.</b> Browser blocks microphone in iframes. Open this project in a new tab to record.
+            <span style={{ position:'absolute', top:'100%', left:14, width:0, height:0, borderLeft:'6px solid transparent', borderRight:'6px solid transparent', borderTop:'6px solid var(--ink)' }}/>
+          </div>
+        )}
       </span>
       <Btn tiny>📁 upload</Btn>
       {HAS_AUDIO && <Btn tiny>▶</Btn>}
@@ -162,9 +174,9 @@ const VoiceOverRow = ({ frame, totalFrames, fps }) => {
       <span className="grow"/>
 
       {/* Mic-availability indicator */}
-      <span title="Mic check — embedded apps may need permission" className="row center gap-3" style={{ fontFamily:'Kalam', fontSize:11, color:'var(--ink-soft)' }}>
-        <span style={{ color:'#6fb56a' }}>🎤</span>
-        <span>mic ok</span>
+      <span title={micBlocked ? 'Mic blocked by iframe policy' : 'Mic check — embedded apps may need permission'} className="row center gap-3" style={{ fontFamily:'Kalam', fontSize:11, color: micBlocked ? '#d75555' : 'var(--ink-soft)' }}>
+        <span style={{ color: micBlocked ? '#d75555' : '#6fb56a' }}>{micBlocked ? '🚫' : '🎤'}</span>
+        <span>{micBlocked ? 'mic blocked' : 'mic ok'}</span>
       </span>
     </div>
   );
@@ -413,4 +425,42 @@ const AnimaticBar = ({ playing, setPlaying, fps, setFps, onionMode, setOnionMode
   );
 };
 
-Object.assign(window, { StripView, VoiceOverRow, RefLibrary, AnimaticBar });
+// ============================================================================
+// DIRTY-LEAVE confirm modal — shown when there are unsaved local changes
+// ============================================================================
+const DirtyLeaveModal = ({ open, onClose, onSave }) => {
+  if (!open) return null;
+  return (
+    <div onClick={onClose} style={{
+      position:'absolute', inset:0, background:'rgba(0,0,0,0.45)',
+      zIndex:300, display:'flex', alignItems:'center', justifyContent:'center',
+    }}>
+      <div onClick={e => e.stopPropagation()} className="sk col gap-10" style={{ width:380, background:'var(--paper)', padding:'18px 20px', boxShadow:'2px 4px 0 rgba(0,0,0,0.15)' }}>
+        <div className="row center gap-10">
+          <span style={{ fontSize:32 }}>⚠</span>
+          <div className="col gap-4">
+            <span className="h-ink" style={{ fontSize:22 }}>Unsaved changes</span>
+            <span style={{ fontFamily:'Kalam', fontSize:13, color:'var(--ink-soft)', lineHeight:1.4 }}>
+              You have changes that haven't been saved to the cloud. If you leave now, those changes stay on this device only.
+            </span>
+          </div>
+        </div>
+        <div className="hr-sketch" style={{ margin:'0 -4px' }}/>
+        <div className="col gap-6" style={{ background:'var(--paper-2)', borderRadius:5, padding:'8px 10px' }}>
+          <div className="row center gap-6"><span className="tag smaller">3</span><span style={{ fontFamily:'Kalam', fontSize:12 }}>panels modified</span></div>
+          <div className="row center gap-6"><span className="tag smaller">1</span><span style={{ fontFamily:'Kalam', fontSize:12 }}>script beat</span></div>
+          <div className="row center gap-6"><span className="tag smaller">2</span><span style={{ fontFamily:'Kalam', fontSize:12 }}>references added</span></div>
+        </div>
+        <div className="row gap-6 between center" style={{ marginTop:4 }}>
+          <Btn tiny onClick={onClose}>Cancel</Btn>
+          <div className="row gap-6">
+            <Btn tiny onClick={onClose}>Leave anyway</Btn>
+            <Btn tiny kind="accent" onClick={onSave}>💾 Save & leave</Btn>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+Object.assign(window, { StripView, VoiceOverRow, RefLibrary, AnimaticBar, DirtyLeaveModal });

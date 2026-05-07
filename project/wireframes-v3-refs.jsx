@@ -185,9 +185,10 @@ const CHARS = [
 const RefViewer = ({ open, onClose, payload }) => {
   const [scale, setScale] = React.useState(1);
   const [pos, setPos] = React.useState({ x:0, y:0 });
+  const [poseIdx, setPoseIdx] = React.useState(0);
   const drag = React.useRef(null);
 
-  React.useEffect(() => { if (open) { setScale(1); setPos({ x:0, y:0 }); } }, [open, payload]);
+  React.useEffect(() => { if (open) { setScale(1); setPos({ x:0, y:0 }); setPoseIdx(payload?.idx ?? 0); } }, [open, payload]);
 
   React.useEffect(() => {
     if (!open) return;
@@ -202,7 +203,9 @@ const RefViewer = ({ open, onClose, payload }) => {
   }, [open, onClose]);
 
   if (!open || !payload) return null;
-  const { char, idx, label } = payload;
+  const { char } = payload;
+  const idx = poseIdx;
+  const label = char?.poseLabels?.[idx] ?? payload.label;
   const onWheel = (e) => {
     e.preventDefault();
     const f = e.deltaY < 0 ? 1.12 : 0.89;
@@ -266,8 +269,9 @@ const RefViewer = ({ open, onClose, payload }) => {
         {Array.from({ length: char.poses }).map((_, i) => (
           <div
             key={i}
-            onClick={() => { /* swap pose */ }}
+            onClick={() => { setPoseIdx(i); setScale(1); setPos({ x:0, y:0 }); }}
             className="ref-tile cs"
+            title={char.poseLabels?.[i] || `pose ${i+1}`}
             style={{ width:38, height:50, outline: i===idx ? '2px solid var(--accent)' : 'none', cursor:'pointer', background:char.tone }}
           />
         ))}

@@ -1,6 +1,6 @@
 // wireframes-v3-anim.jsx — Animation/onion-skin column (Procreate-inspired)
 
-const AnimColumn = ({ onionOn, setOnionOn, playing, setPlaying, frame, setFrame, totalFrames }) => {
+const AnimColumn = ({ onionOn, setOnionOn, playing, setPlaying, frame, setFrame, totalFrames, onAddFrame, onDupFrame, onDelFrame }) => {
   const SECTIONS = [
     {
       label:'onion',
@@ -13,9 +13,9 @@ const AnimColumn = ({ onionOn, setOnionOn, playing, setPlaying, frame, setFrame,
     {
       label:'frames',
       items:[
-        { id:'add',     ic:'＋', label:'Add frame' },
-        { id:'dup',     ic:'⎘',  label:'Duplicate' },
-        { id:'del',     ic:'⌫',  label:'Delete' },
+        { id:'add',     ic:'＋', label:'Add frame',  onClick:onAddFrame },
+        { id:'dup',     ic:'⎘',  label:'Duplicate',  onClick:onDupFrame },
+        { id:'del',     ic:'⌫',  label:'Delete',     onClick:onDelFrame },
       ]
     },
     {
@@ -64,7 +64,7 @@ const AnimColumn = ({ onionOn, setOnionOn, playing, setPlaying, frame, setFrame,
 };
 
 // Frame timeline strip — sits below the canvas
-const FrameTimeline = ({ frames, frame, setFrame, onionOn, fps, setFps }) => (
+const FrameTimeline = ({ frames, frame, setFrame, onionOn, fps, setFps, onAddFrame }) => (
   <div className="row center gap-6" style={{ background:'var(--paper)', border:'1.5px solid var(--ink)', borderRadius:7, padding:'4px 8px' }}>
     <span className="small text-mute" style={{ fontFamily:'Kalam' }}>frames</span>
     <div className="row gap-3" style={{ flex:1, overflow:'auto' }}>
@@ -89,7 +89,7 @@ const FrameTimeline = ({ frames, frame, setFrame, onionOn, fps, setFps }) => (
           </div>
         );
       })}
-      <span className="skbtn tiny" style={{ alignSelf:'center' }}>+</span>
+      <span className="skbtn tiny" onClick={onAddFrame} style={{ alignSelf:'center', cursor:'pointer' }} title="Add frame">+</span>
     </div>
     <div style={{ width:1, height:18, background:'var(--ink-mute)' }}/>
     <span className="small text-mute" style={{ fontFamily:'Kalam' }}>fps</span>

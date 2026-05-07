@@ -25,7 +25,7 @@ const SaveIndicator = ({ state = 'saved' }) => {
 };
 
 // ------- Topbar w/ mode toggle + save state cycle + profile dropdown -------
-const V3Topbar = ({ mode, onMode, saveState, onCycleSave, view, onView, onOpenLibrary }) => {
+const V3Topbar = ({ mode, onMode, saveState, onCycleSave, view, onView, onOpenLibrary, embedded = false }) => {
   const [profileOpen, setProfileOpen] = React.useState(false);
   const profileRef = React.useRef(null);
 
@@ -53,6 +53,12 @@ const V3Topbar = ({ mode, onMode, saveState, onCycleSave, view, onView, onOpenLi
       <div className="h-ink" style={{ fontSize:20, fontWeight:700 }}>KPZ</div>
       <span style={{ fontFamily:'Caveat', fontSize:18 }}>Mira & the Vault</span>
       <span onClick={onCycleSave} title="click to cycle states (demo)"><SaveIndicator state={saveState}/></span>
+      {embedded && (
+        <span title="App is running embedded in Wix — some features (mic, file system) may be limited" className="row center gap-3" style={{ background:'#e0e6f0', border:'1px solid var(--ink)', borderRadius:10, padding:'1px 7px', fontFamily:'Kalam', fontSize:11, color:'var(--ink-soft)' }}>
+          <span>⌘</span>
+          <span>embedded</span>
+        </span>
+      )}
       <div className="grow"/>
       <div className="row gap-3" style={{ background:'var(--paper-2)', border:'1.5px solid var(--ink)', borderRadius:8, padding:2, flexShrink:0 }}>
         {[
