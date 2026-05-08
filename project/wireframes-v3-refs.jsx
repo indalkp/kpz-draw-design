@@ -1,9 +1,11 @@
 // wireframes-v3-refs.jsx — Cast & References with original-style zoom (resizes whole tile)
 //
 // Zoom model — matches original kpz-draw:
-//   • Sidebar header has a master ZoomSlider that sets --ref-tile-h (CSS var) for the whole panel.
-//     At small values you get a dense grid of tiny tiles; at large values you get a few big ones.
-//   • Each card can override its own ref-tile-h via the slider in its header.
+//   • Sidebar header has a SINGLE master ZoomSlider that sets --ref-tile-h (CSS var) for the whole panel.
+//   • At MIN: dense multi-column grid of tiny thumbs.
+//   • As you slide up, the column count steps down: 4 → 3 → 2 → 1.
+//   • At MAX: ONE tile per row, full panel width — exactly like the original where the side panel is fully utilised.
+//   • Per-card sliders are removed (master controls everything, less UI clutter).
 //   • Clicking any tile opens a fullscreen viewer (RefViewer) with pan + pinch-zoom.
 
 const HoverIcon = ({ children, title, onClick }) => (
@@ -92,20 +94,13 @@ const CharCard = ({ char, expanded, onToggle, openProfile, onOpenProfile, tileH,
         </div>
       </div>
 
-      {/* Per-card zoom slider (only when expanded) */}
-      {expanded && (
-        <div className="row gap-6 center" onClick={e => e.stopPropagation()}>
-          <span className="label-cap" style={{ width:34 }}>size</span>
-          <div style={{ flex:1 }}><ZoomSlider value={cardH} onChange={setTileH} min={60} max={260}/></div>
-          <span className="skbtn tiny" onClick={() => setTileH(masterTileH)} title="Reset to panel default">↺</span>
-        </div>
-      )}
+
 
       {/* Pose grid — each tile uses the resolved tile height. Columns adapt to slider. */}
       <div
         className="grid gap-4"
         style={{
-          gridTemplateColumns: cardH < 110 ? 'repeat(4, 1fr)' : cardH < 180 ? 'repeat(3, 1fr)' : 'repeat(2, 1fr)',
+          gridTemplateColumns: cardH < 100 ? 'repeat(4, 1fr)' : cardH < 150 ? 'repeat(3, 1fr)' : cardH < 220 ? 'repeat(2, 1fr)' : '1fr',
         }}
       >
         {Array.from({ length: expanded ? char.poses : Math.min(char.poses, 3) }).map((_, i) => (
@@ -185,10 +180,9 @@ const CHARS = [
 const RefViewer = ({ open, onClose, payload }) => {
   const [scale, setScale] = React.useState(1);
   const [pos, setPos] = React.useState({ x:0, y:0 });
-  const [poseIdx, setPoseIdx] = React.useState(0);
   const drag = React.useRef(null);
 
-  React.useEffect(() => { if (open) { setScale(1); setPos({ x:0, y:0 }); setPoseIdx(payload?.idx ?? 0); } }, [open, payload]);
+  React.useEffect(() => { if (open) { setScale(1); setPos({ x:0, y:0 }); } }, [open, payload]);
 
   React.useEffect(() => {
     if (!open) return;
@@ -203,9 +197,7 @@ const RefViewer = ({ open, onClose, payload }) => {
   }, [open, onClose]);
 
   if (!open || !payload) return null;
-  const { char } = payload;
-  const idx = poseIdx;
-  const label = char?.poseLabels?.[idx] ?? payload.label;
+  const { char, idx, label } = payload;
   const onWheel = (e) => {
     e.preventDefault();
     const f = e.deltaY < 0 ? 1.12 : 0.89;
@@ -269,9 +261,8 @@ const RefViewer = ({ open, onClose, payload }) => {
         {Array.from({ length: char.poses }).map((_, i) => (
           <div
             key={i}
-            onClick={() => { setPoseIdx(i); setScale(1); setPos({ x:0, y:0 }); }}
+            onClick={() => { /* swap pose */ }}
             className="ref-tile cs"
-            title={char.poseLabels?.[i] || `pose ${i+1}`}
             style={{ width:38, height:50, outline: i===idx ? '2px solid var(--accent)' : 'none', cursor:'pointer', background:char.tone }}
           />
         ))}
@@ -282,10 +273,12 @@ const RefViewer = ({ open, onClose, payload }) => {
 };
 
 // ---- Sidebar ----
-const RefsSidebar = () => {
+const RefsSidebar = ({ onCollapse }) => {
   const [tab, setTab] = React.useState('cast');
   const [expandedId, setExpandedId] = React.useState('mira');
   const [openProfile, setOpenProfile] = React.useState(true);
+  const [searchOpen, setSearchOpen] = React.useState(false);
+  const [searchQuery, setSearchQuery] = React.useState('');
 
   // Master tile height — shared by every card unless that card overrides it.
   const [masterTileH, setMasterTileH] = React.useState(110);
@@ -296,48 +289,72 @@ const RefsSidebar = () => {
   const [viewer, setViewer] = React.useState(null); // { char, idx, label }
 
   const TABS = [
-    { id:'cast',      ic:'👤', label:'Cast',      count:CHARS.length },
-    { id:'locations', ic:'📍', label:'Locations', count:3 },
-    { id:'props',     ic:'🔧', label:'Props',     count:7 },
-    { id:'mood',      ic:'🎨', label:'Mood',      count:5 },
+    { id:'cast',      label:'Cast',  count:CHARS.length },
+    { id:'locations', label:'Loc',   count:3 },
+    { id:'props',     label:'Props', count:7 },
+    { id:'mood',      label:'Mood',  count:5 },
   ];
 
   return (
     <div className="col" style={{ width: 290, borderRight:'1.5px solid var(--ink)', background:'var(--paper)', position:'relative' }}>
-      {/* Header */}
-      <div className="pad-10 col gap-6" style={{ borderBottom:'1.5px solid var(--ink)' }}>
-        <div className="row between center">
-          <span className="h-ink" style={{ fontSize:20 }}>Cast & References</span>
-          <div className="row gap-3">
-            <Btn tiny title="Open full editor">⛶</Btn>
-            <Btn tiny kind="accent">+</Btn>
-          </div>
-        </div>
-        {/* Search */}
-        <div className="sk row center gap-6" style={{ padding:'4px 8px', background:'var(--paper-2)' }}>
-          <span style={{ fontSize:11, color:'var(--ink-mute)' }}>🔍</span>
-          <span style={{ fontFamily:'Kalam', fontSize:12, color:'var(--ink-mute)' }}>search</span>
-        </div>
-        {/* Tabs */}
-        <div className="row gap-3" style={{ flexWrap:'wrap' }}>
-          {TABS.map(t => (
+      {/* === COMPACT HEADER === */}
+      <div className="col gap-4" style={{ padding:'8px 10px 6px', borderBottom:'1.5px solid var(--ink)' }}>
+
+        {/* Row 1: tabs + actions OR search input (when active) */}
+        {searchOpen ? (
+          <div className="row center gap-6" style={{ height:26 }}>
+            <span style={{ fontSize:11 }}>🔍</span>
+            <input
+              autoFocus
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              placeholder="Search cast, locations, props…"
+              style={{
+                flex:1, border:'none', outline:'none', background:'transparent',
+                fontFamily:'Kalam', fontSize:13, color:'var(--ink)',
+              }}
+            />
             <span
-              key={t.id}
-              onClick={() => setTab(t.id)}
-              className={`tag ${tab===t.id ? 'fill' : ''}`}
-              style={{ cursor:'pointer', padding:'2px 8px' }}
-              title={t.label}
-            >{t.ic} {t.label} <span style={{ opacity:.6, marginLeft:1 }}>{t.count}</span></span>
-          ))}
-        </div>
-        {/* Master zoom — controls all tile sizes in the panel (matches original) */}
-        <div className="row gap-6 center">
-          <span className="label-cap" style={{ width:34 }}>size</span>
+              onClick={() => { setSearchOpen(false); setSearchQuery(''); }}
+              title="Close search (Esc)"
+              style={{ cursor:'pointer', fontSize:11, color:'var(--ink-mute)', padding:'0 4px' }}
+            >×</span>
+          </div>
+        ) : (
+          <div className="row between center" style={{ height:26 }}>
+            <div className="row gap-2" style={{ flex:1, minWidth:0 }}>
+              {TABS.map(t => (
+                <span
+                  key={t.id}
+                  onClick={() => setTab(t.id)}
+                  style={{
+                    fontFamily:'Kalam', fontSize:12, padding:'3px 8px',
+                    borderRadius:4, cursor:'pointer', whiteSpace:'nowrap',
+                    background: tab===t.id ? 'var(--ink)' : 'transparent',
+                    color: tab===t.id ? '#fff' : 'var(--ink)',
+                    border: tab===t.id ? '1px solid var(--ink)' : '1px solid transparent',
+                  }}
+                >
+                  {t.label} <span style={{ opacity:.55, fontSize:10 }}>{t.count}</span>
+                </span>
+              ))}
+            </div>
+            <div className="row gap-1 center" style={{ flexShrink:0 }}>
+              <span title="Search" onClick={() => setSearchOpen(true)} style={{ cursor:'pointer', padding:'2px 5px', fontSize:12, color:'var(--ink-soft)' }}>🔍</span>
+              <span title="Add new" style={{ cursor:'pointer', padding:'2px 6px', fontSize:14, fontWeight:600, color:'#fff', background:'var(--accent)', borderRadius:4, lineHeight:1, border:'1px solid var(--ink)' }}>＋</span>
+              {onCollapse && <span title="Collapse panel" onClick={onCollapse} style={{ cursor:'pointer', padding:'2px 5px', fontSize:11, color:'var(--ink-soft)' }}>«</span>}
+            </div>
+          </div>
+        )}
+
+        {/* Row 2: zoom slider (compact, slider component shows value itself) */}
+        <div className="row gap-6 center" style={{ height:18 }}>
+          <span className="label-cap" style={{ fontSize:9, opacity:.6 }}>size</span>
           <div style={{ flex:1 }}>
             <ZoomSlider
               value={masterTileH}
-              onChange={(v) => { setMasterTileH(v); setTileOverrides({}); /* clear per-card overrides on master change */ }}
-              min={60} max={260}
+              onChange={(v) => { setMasterTileH(v); setTileOverrides({}); }}
+              min={60} max={320}
             />
           </div>
         </div>
@@ -402,7 +419,7 @@ const RefsSidebar = () => {
         )}
 
         {tab === 'props' && (
-          <div className="grid gap-6" style={{ gridTemplateColumns: masterTileH < 120 ? '1fr 1fr 1fr' : '1fr 1fr' }}>
+          <div className="grid gap-6" style={{ gridTemplateColumns: masterTileH < 100 ? '1fr 1fr 1fr' : masterTileH < 200 ? '1fr 1fr' : '1fr' }}>
             {[
               { name:'Brass ring',  desc:'Mira\'s. Heirloom.' },
               { name:'Vent tool',   desc:'Custom. Folding.' },
@@ -427,7 +444,7 @@ const RefsSidebar = () => {
 
         {tab === 'mood' && (
           <>
-            <div className="grid gap-6" style={{ gridTemplateColumns: masterTileH < 120 ? '1fr 1fr 1fr' : '1fr 1fr' }}>
+            <div className="grid gap-6" style={{ gridTemplateColumns: masterTileH < 100 ? '1fr 1fr 1fr' : masterTileH < 200 ? '1fr 1fr' : '1fr' }}>
               {[1,2,3,4].map(i => (
                 <div
                   key={i}

@@ -1,104 +1,205 @@
-// wireframes-v3-anim.jsx — Animation/onion-skin column (Procreate-inspired)
+// wireframes-v3-anim.jsx — Single unified animation bar (replaces 3 rows + vertical column)
+//
+// Design principles:
+//   • One row, ~46px tall — never expands beyond that.
+//   • No duplicates: ONE play button, ONE FPS, ONE frame strip.
+//   • Self-explanatory icons via standard symbols + tooltips.
+//   • Secondary actions (export, reverse, tween, clear) live behind one ⋯ menu — out of sight.
+//   • Onion-skin: single icon button → click opens a tiny popover with off / past / next / both.
+//   • Frame strip in the middle expands to fill space; everything else is fixed-width.
 
-const AnimColumn = ({ onionOn, setOnionOn, playing, setPlaying, frame, setFrame, totalFrames, onAddFrame, onDupFrame, onDelFrame }) => {
-  const SECTIONS = [
-    {
-      label:'onion',
-      items:[
-        { id:'onion',     ic:'◐', label:'Onion skin', toggle:true, value:onionOn, onClick:() => setOnionOn(o => !o) },
-        { id:'before',    ic:'◀', label:'Before frames' },
-        { id:'after',     ic:'▶', label:'After frames' },
-      ]
-    },
-    {
-      label:'frames',
-      items:[
-        { id:'add',     ic:'＋', label:'Add frame',  onClick:onAddFrame },
-        { id:'dup',     ic:'⎘',  label:'Duplicate',  onClick:onDupFrame },
-        { id:'del',     ic:'⌫',  label:'Delete',     onClick:onDelFrame },
-      ]
-    },
-    {
-      label:'play',
-      items:[
-        { id:'play',  ic: playing ? '❙❙' : '▶', label: playing ? 'Pause' : 'Play', accent:true, onClick:() => setPlaying(p => !p) },
-        { id:'loop',  ic:'↻', label:'Loop' },
-        { id:'tween', ic:'⤳', label:'Tween' },
-      ]
-    },
+const UnifiedAnimBar = ({
+  frames, frame, setFrame,
+  playing, setPlaying,
+  fps, setFps,
+  onionMode, setOnionMode,
+  loop, setLoop,
+  totalFrames,
+  leadingSlot,
+}) => {
+  const [onionOpen, setOnionOpen] = React.useState(false);
+  const [moreOpen, setMoreOpen] = React.useState(false);
+  const onionOn = onionMode !== 'off';
+
+  const ONION_OPTIONS = [
+    { id:'off',  label:'Off',  ic:'○' },
+    { id:'past', label:'Past', ic:'◐' },
+    { id:'next', label:'Next', ic:'◑' },
+    { id:'both', label:'Both', ic:'●' },
   ];
 
+  const MORE_ITEMS = [
+    { id:'gif',     label:'Export GIF',         sk:'' },
+    { id:'png',     label:'Export PNG sequence',sk:'' },
+    { id:'mp4',     label:'Export MP4',         sk:'' },
+    { sep:true },
+    { id:'tween',   label:'Auto-tween between frames', sk:'⌥T' },
+    { id:'reverse', label:'Reverse all frames', sk:'' },
+    { id:'clear',   label:'Clear all frames…',  sk:'', danger:true },
+  ];
+
+  const IconBtn = ({ children, title, onClick, active, accent, sz = 24 }) => (
+    <span
+      title={title}
+      onClick={onClick}
+      style={{
+        width: sz, height: sz,
+        display:'flex', alignItems:'center', justifyContent:'center',
+        borderRadius: 5, cursor:'pointer',
+        background: accent ? 'var(--ink)' : active ? 'var(--accent-soft, #fff48a)' : 'transparent',
+        color: accent ? '#fff' : 'var(--ink)',
+        border: active ? '1.5px solid var(--accent)' : '1px solid transparent',
+        fontSize: 13, fontFamily:'inherit',
+      }}
+    >{children}</span>
+  );
+
   return (
-    <div className="col" style={{ width: 38, background:'var(--paper)', borderLeft:'1.5px solid var(--ink)', borderRight:'1.5px solid var(--ink)', alignItems:'center' }}>
-      <div className="label-cap" style={{ writingMode:'vertical-rl', transform:'rotate(180deg)', padding:'8px 0 4px', fontSize:9 }}>animation</div>
-      {SECTIONS.map((sec, si) => (
-        <React.Fragment key={sec.label}>
-          {si > 0 && <div style={{ height:1, background:'rgba(0,0,0,.12)', alignSelf:'stretch', margin:'4px 6px' }}/>}
-          <div className="col" style={{ gap:3, padding:'4px 0', alignItems:'center' }}>
-            {sec.items.map(it => (
+    <div className="row center" style={{ background:'var(--paper)', border:'1.5px solid var(--ink)', borderRadius:7, padding:'3px 5px', gap:3, position:'relative', minWidth:0, overflow:'visible' }}>
+
+      {/* === LEADING SLOT (undo/redo + brush chip) === */}
+      {leadingSlot && (<>
+        {leadingSlot}
+        <div style={{ width:1, height:24, background:'var(--ink-mute)', margin:'0 2px', flexShrink:0 }}/>
+      </>)}
+
+      {/* === TRANSPORT === */}
+      <IconBtn title="First frame (Home)" onClick={() => setFrame(0)}>⏮</IconBtn>
+      <IconBtn title="Previous frame (←)" onClick={() => setFrame(f => Math.max(0, f-1))}>◀</IconBtn>
+      <IconBtn title={playing ? 'Pause (Space)' : 'Play (Space)'} onClick={() => setPlaying(p => !p)} accent sz={28}>
+        {playing ? '❙❙' : '▶'}
+      </IconBtn>
+      <IconBtn title="Next frame (→)" onClick={() => setFrame(f => Math.min(frames.length-1, f+1))}>▶</IconBtn>
+      <IconBtn title="Last frame (End)" onClick={() => setFrame(frames.length-1)}>⏭</IconBtn>
+
+      {/* Frame counter — read-only, replaces the duplicate "03/8" elsewhere */}
+      <span style={{ fontFamily:'Kalam', fontSize:11, color:'var(--ink-soft)', minWidth:38, textAlign:'center', flexShrink:0 }}>
+        {String(frame+1).padStart(2,'0')}/{frames.length}
+      </span>
+
+      <div style={{ width:1, height:20, background:'var(--ink-mute)', margin:'0 2px', flexShrink:0 }}/>
+
+      {/* === FRAME STRIP — fixed-ish width, scrolls internally if many frames === */}
+      <div className="row gap-3" style={{ flex:'1 1 100px', overflow:'auto', minWidth:60, maxWidth:200, alignItems:'center', scrollbarWidth:'thin' }}>
+        {frames.map((f, i) => {
+          const isCurrent = i === frame;
+          const isOnion = onionOn && (
+            (onionMode === 'past' && i === frame-1) ||
+            (onionMode === 'next' && i === frame+1) ||
+            (onionMode === 'both' && (i === frame-1 || i === frame+1))
+          );
+          return (
+            <div
+              key={i}
+              onClick={() => setFrame(i)}
+              className="panel-thumb"
+              style={{
+                width: 32, height: 24, flexShrink:0, cursor:'pointer',
+                border: isCurrent ? '2px solid var(--accent)' : '1.2px solid var(--ink)',
+                opacity: isOnion ? 0.55 : 1,
+                position:'relative',
+                background:'#fff',
+              }}
+              title={`Go to frame ${i+1}`}
+            >
+              <div style={{ position:'absolute', top:-1, left:1, fontSize:7, fontFamily:'Kalam', color:'var(--ink-soft)' }}>{i+1}</div>
+              {isOnion && <div style={{ position:'absolute', bottom:0, right:1, fontSize:7, color:'var(--ink-mute)' }}>◐</div>}
+            </div>
+          );
+        })}
+      </div>
+      <span
+        title="Add frame after current"
+        className="row center"
+        style={{
+          flexShrink:0, cursor:'pointer',
+          width:24, height:24, borderRadius:5,
+          background:'var(--accent)', color:'#fff', border:'1.2px solid var(--ink)',
+          fontSize:14, fontWeight:600, lineHeight:1,
+        }}
+      >＋</span>
+
+      <div style={{ width:1, height:20, background:'var(--ink-mute)', margin:'0 2px', flexShrink:0 }}/>
+
+      {/* === FPS — single source of truth === */}
+      <div className="row gap-3 center" style={{ background:'var(--paper-2)', border:'1px solid var(--ink)', borderRadius:5, padding:'1px 4px', flexShrink:0 }} title="Frames per second">
+        <span onClick={() => setFps(Math.max(1, fps-1))} style={{ cursor:'pointer', fontSize:10, padding:'0 2px' }}>−</span>
+        <span style={{ fontFamily:'Kalam', fontSize:10, minWidth:28, textAlign:'center' }}>{fps}fps</span>
+        <span onClick={() => setFps(Math.min(60, fps+1))} style={{ cursor:'pointer', fontSize:10, padding:'0 2px' }}>+</span>
+      </div>
+
+      {/* === ONION (single icon button + popover) === */}
+      <div style={{ position:'relative' }}>
+        <IconBtn title={`Onion skin: ${onionMode}`} onClick={() => setOnionOpen(o => !o)} active={onionOn}>
+          ◐
+        </IconBtn>
+        {onionOpen && (
+          <div
+            onMouseLeave={() => setOnionOpen(false)}
+            style={{
+              position:'absolute', bottom:'calc(100% + 6px)', right:0,
+              background:'var(--paper)', border:'1.5px solid var(--ink)', borderRadius:6,
+              padding:4, display:'flex', flexDirection:'column', gap:2, minWidth:120, zIndex:50,
+              boxShadow:'2px 3px 0 rgba(0,0,0,.08)',
+            }}
+          >
+            {ONION_OPTIONS.map(o => (
               <div
-                key={it.id}
-                onClick={it.onClick}
-                title={it.label}
+                key={o.id}
+                onClick={() => { setOnionMode(o.id); setOnionOpen(false); }}
+                className="row between center gap-8"
                 style={{
-                  width:26, height:26, display:'flex', alignItems:'center', justifyContent:'center',
-                  borderRadius:5,
-                  background: it.toggle && it.value ? 'var(--accent)' : (it.accent ? 'var(--ink)' : 'transparent'),
-                  color: (it.toggle && it.value) || it.accent ? '#fff' : 'var(--ink-soft)',
-                  fontSize: 13, cursor:'pointer',
-                  border: it.toggle && it.value ? '1px solid var(--ink)' : 'none',
+                  padding:'4px 8px', borderRadius:4, cursor:'pointer', fontSize:12, fontFamily:'Kalam',
+                  background: onionMode === o.id ? 'var(--accent-soft, #fff48a)' : 'transparent',
                 }}
-              >{it.ic}</div>
+              >
+                <span>{o.ic} {o.label}</span>
+                {onionMode === o.id && <span style={{ color:'var(--accent)' }}>✓</span>}
+              </div>
             ))}
           </div>
-        </React.Fragment>
-      ))}
-      <div className="grow"/>
-      {/* Frame counter */}
-      <div className="col center" style={{ padding:'6px 0', borderTop:'1px solid rgba(0,0,0,.1)', alignSelf:'stretch', fontFamily:'Kalam', fontSize:10, color:'var(--ink-soft)', gap:2 }}>
-        <span>{String(frame).padStart(2,'0')}</span>
-        <span style={{ opacity:.5 }}>/ {totalFrames}</span>
+        )}
+      </div>
+
+      {/* === LOOP toggle === */}
+      <IconBtn title={loop ? 'Loop: on' : 'Loop: off'} onClick={() => setLoop(l => !l)} active={loop}>↻</IconBtn>
+
+      {/* === MORE menu (export + advanced) === */}
+      <div style={{ position:'relative' }}>
+        <IconBtn title="More…" onClick={() => setMoreOpen(o => !o)} active={moreOpen}>⋯</IconBtn>
+        {moreOpen && (
+          <div
+            onMouseLeave={() => setMoreOpen(false)}
+            style={{
+              position:'absolute', bottom:'calc(100% + 6px)', right:0,
+              background:'var(--paper)', border:'1.5px solid var(--ink)', borderRadius:6,
+              padding:4, display:'flex', flexDirection:'column', gap:1, minWidth:200, zIndex:50,
+              boxShadow:'2px 3px 0 rgba(0,0,0,.08)',
+            }}
+          >
+            {MORE_ITEMS.map((it, i) => it.sep ? (
+              <div key={i} style={{ height:1, background:'rgba(0,0,0,.08)', margin:'2px 4px' }}/>
+            ) : (
+              <div
+                key={it.id}
+                onClick={() => setMoreOpen(false)}
+                className="row between center gap-12"
+                style={{
+                  padding:'5px 10px', borderRadius:4, cursor:'pointer', fontSize:12, fontFamily:'Kalam',
+                  color: it.danger ? '#a44' : 'var(--ink)',
+                }}
+                onMouseEnter={e => e.currentTarget.style.background = 'var(--paper-2)'}
+                onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
+              >
+                <span>{it.label}</span>
+                {it.sk && <span className="text-mute" style={{ fontSize:10 }}>{it.sk}</span>}
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
 };
 
-// Frame timeline strip — sits below the canvas
-const FrameTimeline = ({ frames, frame, setFrame, onionOn, fps, setFps, onAddFrame }) => (
-  <div className="row center gap-6" style={{ background:'var(--paper)', border:'1.5px solid var(--ink)', borderRadius:7, padding:'4px 8px' }}>
-    <span className="small text-mute" style={{ fontFamily:'Kalam' }}>frames</span>
-    <div className="row gap-3" style={{ flex:1, overflow:'auto' }}>
-      {frames.map((f, i) => {
-        const isCurrent = i === frame;
-        const isOnion = onionOn && (i === frame - 1 || i === frame + 1);
-        return (
-          <div
-            key={i}
-            onClick={() => setFrame(i)}
-            className="panel-thumb"
-            style={{
-              width: 52, flexShrink:0, cursor:'pointer',
-              border: isCurrent ? '2px solid var(--accent)' : '1.2px solid var(--ink)',
-              opacity: isOnion ? 0.5 : 1,
-              position:'relative',
-            }}
-            title={`Frame ${i+1}`}
-          >
-            <div style={{ position:'absolute', top:1, left:3, fontSize:9, fontFamily:'Kalam', color:'var(--ink-soft)' }}>{i+1}</div>
-            {isOnion && <div style={{ position:'absolute', bottom:1, right:3, fontSize:9, color:'var(--ink-mute)' }}>◐</div>}
-          </div>
-        );
-      })}
-      <span className="skbtn tiny" onClick={onAddFrame} style={{ alignSelf:'center', cursor:'pointer' }} title="Add frame">+</span>
-    </div>
-    <div style={{ width:1, height:18, background:'var(--ink-mute)' }}/>
-    <span className="small text-mute" style={{ fontFamily:'Kalam' }}>fps</span>
-    <div className="row gap-3 center" style={{ background:'var(--paper-2)', border:'1px solid var(--ink)', borderRadius:5, padding:'1px 4px' }}>
-      <span onClick={() => setFps(Math.max(1, fps-1))} style={{ cursor:'pointer', fontSize:10 }}>−</span>
-      <span style={{ fontFamily:'Kalam', fontSize:11, minWidth:14, textAlign:'center' }}>{fps}</span>
-      <span onClick={() => setFps(Math.min(60, fps+1))} style={{ cursor:'pointer', fontSize:10 }}>+</span>
-    </div>
-  </div>
-);
-
-Object.assign(window, { AnimColumn, FrameTimeline });
+Object.assign(window, { UnifiedAnimBar });
