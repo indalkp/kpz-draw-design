@@ -365,7 +365,6 @@ const IPadDraw = () => {
   const [screen, setScreen] = React.useState('draw');
   const [tool, setTool] = React.useState('brush');
   const [color, setColor] = React.useState('#ff7a45');
-  const [drawer, setDrawer] = React.useState(null); // 'refs' | 'layers' | null
 
   if (screen !== 'draw') {
     // for non-draw screens show the same components but full-bleed
@@ -415,51 +414,8 @@ const IPadDraw = () => {
           <div style={{ position:'relative', flex:1, minHeight:0 }}>
             <CanvasMock label="Frame 3 — Mira at the door"/>
             {/* edge tabs */}
-            <div onClick={() => setDrawer(d => d === 'refs' ? null : 'refs')} style={{ position:'absolute', left:0, top:'40%', background: drawer === 'refs' ? 'var(--accent)' : 'var(--paper)', color: drawer === 'refs' ? '#fff' : 'var(--ink)', border:'1.5px solid var(--ink)', borderLeft:0, borderRadius:'0 8px 8px 0', padding:'5px 6px', fontSize:11, fontFamily:'Kalam', cursor:'pointer', zIndex:4 }} title="Open references drawer">{drawer === 'refs' ? '◀ refs' : '▶ refs'}</div>
-            <div onClick={() => setDrawer(d => d === 'layers' ? null : 'layers')} style={{ position:'absolute', right:0, top:'40%', background: drawer === 'layers' ? 'var(--accent)' : 'var(--paper)', color: drawer === 'layers' ? '#fff' : 'var(--ink)', border:'1.5px solid var(--ink)', borderRight:0, borderRadius:'8px 0 0 8px', padding:'5px 6px', fontSize:11, fontFamily:'Kalam', cursor:'pointer', zIndex:4 }} title="Open layers drawer">{drawer === 'layers' ? 'layers ▶' : 'layers ◀'}</div>
-
-            {/* Refs peek drawer */}
-            {drawer === 'refs' && (
-              <div onClick={e => e.stopPropagation()} style={{ position:'absolute', left:0, top:0, bottom:0, width:200, background:'var(--paper)', borderRight:'1.5px solid var(--ink)', boxShadow:'2px 0 0 rgba(0,0,0,0.06)', padding:10, zIndex:3, overflow:'auto' }}>
-                <div className="row between center" style={{ marginBottom:8 }}>
-                  <span className="h-ink" style={{ fontSize:16 }}>References</span>
-                  <span onClick={() => setDrawer(null)} style={{ cursor:'pointer', fontSize:14, padding:'0 4px' }}>✕</span>
-                </div>
-                <div className="row gap-3" style={{ flexWrap:'wrap', marginBottom:8 }}>
-                  <span className="tag fill smaller">👤 Cast</span>
-                  <span className="tag smaller">📍 Loc</span>
-                  <span className="tag smaller">🔧 Props</span>
-                </div>
-                <div className="grid gap-4" style={{ gridTemplateColumns:'1fr 1fr' }}>
-                  {['Mira','Park','Reza','Vault'].map(n => (
-                    <div key={n} className="ref-tile cs" style={{ height:80, position:'relative' }}>
-                      <div style={{ position:'absolute', left:0, right:0, bottom:0, background:'rgba(0,0,0,.55)', color:'#fff', fontFamily:'Kalam', fontSize:10, padding:'1px 4px' }}>{n}</div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Layers peek drawer */}
-            {drawer === 'layers' && (
-              <div onClick={e => e.stopPropagation()} style={{ position:'absolute', right:0, top:0, bottom:0, width:180, background:'var(--paper)', borderLeft:'1.5px solid var(--ink)', boxShadow:'-2px 0 0 rgba(0,0,0,0.06)', padding:10, zIndex:3, overflow:'auto' }}>
-                <div className="row between center" style={{ marginBottom:8 }}>
-                  <span className="h-ink" style={{ fontSize:16 }}>Layers</span>
-                  <span onClick={() => setDrawer(null)} style={{ cursor:'pointer', fontSize:14, padding:'0 4px' }}>✕</span>
-                </div>
-                <div className="col gap-3">
-                  {[
-                    { n:'Sketch', a:true },{ n:'Ink' },{ n:'Color', op:80 },{ n:'Tone', op:60 },{ n:'BG' },
-                  ].map(L => (
-                    <div key={L.n} className={`layer-row ${L.a ? 'active' : ''}`}>
-                      <span style={{ width:14, textAlign:'center' }}>👁</span>
-                      <span className="grow nowrap">{L.n}</span>
-                      <span className="small text-mute">{L.op ?? 100}%</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
+            <div style={{ position:'absolute', left:0, top:'40%', background:'var(--paper)', border:'1.5px solid var(--ink)', borderLeft:0, borderRadius:'0 8px 8px 0', padding:'5px 6px', fontSize:11, fontFamily:'Kalam', cursor:'pointer' }}>▶ refs</div>
+            <div style={{ position:'absolute', right:0, top:'40%', background:'var(--paper)', border:'1.5px solid var(--ink)', borderRight:0, borderRadius:'8px 0 0 8px', padding:'5px 6px', fontSize:11, fontFamily:'Kalam', cursor:'pointer' }}>layers ◀</div>
           </div>
           {/* mini frame timeline */}
           <div className="row gap-3 center" style={{ background:'var(--paper)', border:'1.5px solid var(--ink)', borderRadius:6, padding:'4px 8px' }}>
@@ -504,7 +460,7 @@ const MobileSet = () => (
       <div className="h-ink" style={{ fontSize:24 }}>Mobile · 6 screens, all interactive</div>
       <span className="text-soft small" style={{ fontFamily:'Kalam' }}>Tap the bottom dock on any phone to switch screens. Tap a character on Cast to open its editor.</span>
     </div>
-    <div className="row gap-20" style={{ flexWrap:'wrap', alignItems:'flex-start', justifyContent:'center' }}>
+    <div style={{ display:'grid', gridTemplateColumns:'repeat(3, max-content)', gap:'24px 28px', justifyContent:'center', alignItems:'flex-start' }}>
       {[
         { initial:'draw',    label:'Drawing',          sub:'5-button thumb dock + edge peeks' },
         { initial:'script',  label:'Script',           sub:'Beats jump to panels' },
@@ -524,68 +480,31 @@ const MobileSet = () => (
 );
 
 // ---------- ANALYSIS CARD ----------
-const Issues = () => {
-  // [title, before-with-cost, after-with-savings, metric-tag]
-  const ROWS = [
-    ['Color + brush split across two tabs',
-     'Pick color (Layers tab) → switch to Brush tab → adjust size. 3 taps, 2 tab swaps.',
-     'Always-visible color row in canvas toolbar + brush popover anchored to chip.',
-     '3 taps → 1'],
-    ['References are a flat list',
-     'Scroll a single column of mixed cast/locations/props. No grouping, no pose set.',
-     'Cast/Loc/Props/Mood tabs. Per-card zoom slider. Pose strip in fullscreen viewer.',
-     '~9 refs → 4 grouped'],
-    ['Script tab buried in right panel',
-     "Right panel · 4-tab nav · Script tab. Can't see script while drawing canvas.",
-     'Topbar mode toggle: Script+Canvas / Canvas / Script. Beat ↔ panel link.',
-     'always-visible'],
-    ['Mobile = full duplicate of desktop',
-     'Two parallel component trees. Every fix shipped twice.',
-     'Single component tree, two layout shells. Bottom dock swaps screens.',
-     '2 codebases → 1'],
-    ['Tool state lives in 2 places',
-     'Desktop tool rail and mobile popover hold separate `activeTool` state.',
-     'One Tool source of truth, rendered in vertical rail OR thumb dock.',
-     '1 source of truth'],
-    ['Frame +/− far from frame nav',
-     'Add panel button is in the toolbar, panel thumbs are in a footer strip.',
-     'Filmstrip owns +/−. AnimColumn owns frame add / dup / del.',
-     'co-located'],
-    ['No save status on mobile',
-     'Status bar hidden on small screens. Users lose work without warning.',
-     "Cloud icon in topbar (saved/saving/offline) + dirty-leave confirm modal.",
-     '0% → 100% visible'],
-    ['Auth box eats topbar real-estate',
-     'Sign-in form + profile menu inline; ~180px on a ~600px bar.',
-     'Slim avatar chip with dropdown. Recovers ~140px for the project name.',
-     '~180px → ~40px'],
-    ['No animation feature',
-     'Storyboard tool, no motion timing — biggest reason artists leave for Procreate.',
-     'Animation column: onion skin, frames, play, FPS, loop. 8-frame default.',
-     'gap closed'],
-    ['Iframe-embed ambiguity',
-     'Mic recording silently fails when running inside Wix; no signal to user.',
-     "'Embedded' pill in topbar + 🚫 mic state with explanatory tooltip.",
-     'silent-fail → explained'],
-  ];
-  return (
+const Issues = () => (
   <div className="sk pad-16 col gap-12" style={{ width:940 }}>
     <div className="row between center">
       <div className="h-ink" style={{ fontSize:32, fontWeight:700 }}>What's broken today, & what V3a fixes</div>
       <span className="tag">v3.8.2 read</span>
     </div>
     <div className="hr-sketch"/>
-    <div className="grid gap-10" style={{ gridTemplateColumns:'1fr 1fr' }}>
-      {ROWS.map(([title, bad, good, metric], i) => (
-        <div key={i} className="row gap-8" style={{ alignItems:'flex-start', background: i%2 ? 'transparent' : 'var(--paper-2)', padding:'6px 4px', borderRadius:4 }}>
+    <div className="grid gap-12" style={{ gridTemplateColumns:'1fr 1fr' }}>
+      {[
+        ['Color picker is in Layers tab, brush sliders in Brush tab — split for one mental action.','Unified always-visible color row + brush popover with live preview.'],
+        ['References are a flat list — no character grouping, no tags, no pose set.','Cast & References tabs (Cast/Loc/Props/Mood) + per-card zoom slider.'],
+        ['Script is a tab inside the right panel — easy to miss, can\'t read while drawing.','Topbar mode toggle: Script + Canvas / Canvas / Script. Beat ↔ panel link.'],
+        ['Mobile chrome is parallel duplicate of desktop — twice the surface to maintain.','Bottom dock = 5 buttons, screens swap. Same components, two layouts.'],
+        ['Tool rail vs. mobile tool popover hold the same state in two places.','Single source of truth: one Tool component, two layouts.'],
+        ['"+ / − Panel" buttons sit far from the panel nav.','Filmstrip owns +/−. Animation column owns frame ops.'],
+        ['Status bar info invisible on mobile.','Save indicator (cloud) in topbar, project info on Project screen.'],
+        ['Auth box + profile menu eat top-bar real estate.','Slim avatar chip with dropdown.'],
+        ['No animation feature — but storyboards live and die by motion timing.','Procreate-style Animation column: onion skin, frames, play, FPS, loop.'],
+        ['No save status visible — users lose work.','Cloud icon: grey/orange/green. Project screen has snapshot history.'],
+      ].map(([bad, good], i) => (
+        <div key={i} className="row gap-8" style={{ alignItems:'flex-start' }}>
           <span className="dot">{i+1}</span>
-          <div className="col gap-3" style={{ flex:1 }}>
-            <div className="row between center gap-6">
-              <div style={{ fontFamily:'Kalam', fontWeight:700, fontSize:14, color:'var(--ink)' }}>{title}</div>
-              <span className="tag smaller" style={{ background:'var(--accent-soft)', whiteSpace:'nowrap' }}>{metric}</span>
-            </div>
-            <div style={{ fontFamily:'Kalam', fontSize:12, color:'var(--ink-mute)', lineHeight:1.35 }}><b style={{ color:'#b04444' }}>↯ now.</b> {bad}</div>
-            <div style={{ fontFamily:'Kalam', fontSize:12, color:'var(--ink-soft)', lineHeight:1.35 }}><b style={{ color:'#5a7a3f' }}>✓ V3a.</b> {good}</div>
+          <div className="col gap-4">
+            <div style={{ fontFamily:'Kalam', fontSize:14, color:'var(--ink)' }}><b>Problem.</b> {bad}</div>
+            <div style={{ fontFamily:'Kalam', fontSize:13, color:'var(--ink-soft)' }}><b>Fix.</b> {good}</div>
           </div>
         </div>
       ))}
@@ -602,7 +521,7 @@ const Issues = () => {
           <li>Right — animation column (onion skin, play, FPS), then layers, then live script.</li>
         </ul>
       </div>
-      <div className="notes-block" style={{ flex:1, background:'var(--accent-soft)' }}>
+      <div className="notes-block" style={{ flex:1, background:'#e3ead8' }}>
         <h4>What carries over</h4>
         <ul>
           <li>Same KPZ orange accent, same dark text — no reskin.</li>
@@ -613,7 +532,6 @@ const Issues = () => {
       </div>
     </div>
   </div>
-  );
-};
+);
 
 Object.assign(window, { Issues, MobileSet, InteractivePhone, IPadFrame });
